@@ -166,9 +166,9 @@
 //
 //   using ::protobuf_matchers::EqualsProto;
 //   using ::protobuf_matchers::EquivToProto;
-//   using ::protobuf_matchers::proto::Approximately;
-//   using ::protobuf_matchers::proto::Partially;
-//   using ::protobuf_matchers::proto::WhenDeserialized;
+//   using ::protobuf_matchers::Approximately;
+//   using ::protobuf_matchers::Partially;
+//   using ::protobuf_matchers::WhenDeserialized;
 //
 //   // my_pb.Equals(expected_pb).
 //   EXPECT_THAT(my_pb, EqualsProto(expected_pb));
@@ -197,22 +197,24 @@
 #ifndef PROTOBUF_MATCHERS_MATCHERS_H_
 #define PROTOBUF_MATCHERS_MATCHERS_H_
 
+#include <cstring>
 #include <functional>
 #include <initializer_list>
 #include <iomanip>
-#include <iostream>
 #include <limits>
 #include <memory>
+#include <ostream>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "gmock/gmock-matchers.h"
 #include "gmock/gmock-more-matchers.h"
 #include "google/protobuf/descriptor.h"
 #include "google/protobuf/io/zero_copy_stream.h"
-#include "google/protobuf/io/zero_copy_stream_impl.h"
 #include "google/protobuf/io/zero_copy_stream_impl_lite.h"
 #include "google/protobuf/message.h"
 #include "google/protobuf/text_format.h"
@@ -230,72 +232,67 @@ namespace internal {
 // Utilities.
 
 // How to compare two fields (equal vs. equivalent).
-typedef google::protobuf::util::MessageDifferencer::MessageFieldComparison
-    ProtoFieldComparison;
+using ProtoFieldComparison =
+    google::protobuf::util::MessageDifferencer::MessageFieldComparison;
 
 // How to compare two floating-points (exact vs. approximate).
-typedef google::protobuf::util::DefaultFieldComparator::FloatComparison
-    ProtoFloatComparison;
+using ProtoFloatComparison =
+    google::protobuf::util::DefaultFieldComparator::FloatComparison;
 
 // How to compare repeated fields (whether the order of elements matters).
-typedef google::protobuf::util::MessageDifferencer::RepeatedFieldComparison
-    RepeatedFieldComparison;
+using RepeatedFieldComparison =
+    google::protobuf::util::MessageDifferencer::RepeatedFieldComparison;
 
 // Whether to compare all fields (full) or only fields present in the
 // expected protobuf (partial).
-typedef google::protobuf::util::MessageDifferencer::Scope ProtoComparisonScope;
+using ProtoComparisonScope =
+    google::protobuf::util::MessageDifferencer::Scope;
 
-const ProtoFieldComparison kProtoEqual =
+inline constexpr ProtoFieldComparison kProtoEqual =
     google::protobuf::util::MessageDifferencer::EQUAL;
-const ProtoFieldComparison kProtoEquiv =
+inline constexpr ProtoFieldComparison kProtoEquiv =
     google::protobuf::util::MessageDifferencer::EQUIVALENT;
-const ProtoFloatComparison kProtoExact =
+inline constexpr ProtoFloatComparison kProtoExact =
     google::protobuf::util::DefaultFieldComparator::EXACT;
-const ProtoFloatComparison kProtoApproximate =
+inline constexpr ProtoFloatComparison kProtoApproximate =
     google::protobuf::util::DefaultFieldComparator::APPROXIMATE;
-const RepeatedFieldComparison kProtoCompareRepeatedFieldsRespectOrdering =
-    google::protobuf::util::MessageDifferencer::AS_LIST;
-const RepeatedFieldComparison kProtoCompareRepeatedFieldsIgnoringOrdering =
-    google::protobuf::util::MessageDifferencer::AS_SET;
-const ProtoComparisonScope kProtoFull =
+inline constexpr RepeatedFieldComparison
+    kProtoCompareRepeatedFieldsRespectOrdering =
+        google::protobuf::util::MessageDifferencer::AS_LIST;
+inline constexpr RepeatedFieldComparison
+    kProtoCompareRepeatedFieldsIgnoringOrdering =
+        google::protobuf::util::MessageDifferencer::AS_SET;
+inline constexpr ProtoComparisonScope kProtoFull =
     google::protobuf::util::MessageDifferencer::FULL;
-const ProtoComparisonScope kProtoPartial =
+inline constexpr ProtoComparisonScope kProtoPartial =
     google::protobuf::util::MessageDifferencer::PARTIAL;
 
 // Options for comparing two protobufs.
 struct ProtoComparison {
-  ProtoComparison()
-      : field_comp(kProtoEqual),
-        float_comp(kProtoExact),
-        treating_nan_as_equal(false),
-        has_custom_margin(false),
-        has_custom_fraction(false),
-        repeated_field_comp(kProtoCompareRepeatedFieldsRespectOrdering),
-        scope(kProtoFull),
-        float_margin(0.0),
-        float_fraction(0.0) {}
+  ProtoComparison() = default;
 
-  ProtoFieldComparison field_comp;
-  ProtoFloatComparison float_comp;
-  bool treating_nan_as_equal;
-  bool has_custom_margin;    // only used when float_comp = APPROXIMATE
-  bool has_custom_fraction;  // only used when float_comp = APPROXIMATE
-  RepeatedFieldComparison repeated_field_comp;
-  ProtoComparisonScope scope;
-  double float_margin;    // only used when has_custom_margin is set.
-  double float_fraction;  // only used when has_custom_fraction is set.
+  ProtoFieldComparison field_comp = kProtoEqual;
+  ProtoFloatComparison float_comp = kProtoExact;
+  bool treating_nan_as_equal = false;
+  bool has_custom_margin = false;    // only used when float_comp = APPROXIMATE
+  bool has_custom_fraction = false;  // only used when float_comp = APPROXIMATE
+  RepeatedFieldComparison repeated_field_comp =
+      kProtoCompareRepeatedFieldsRespectOrdering;
+  ProtoComparisonScope scope = kProtoFull;
+  double float_margin = 0.0;    // only used when has_custom_margin is set.
+  double float_fraction = 0.0;  // only used when has_custom_fraction is set.
   std::vector<std::string> ignore_fields;
   std::vector<std::string> ignore_field_paths;
   DifferencerConfigFunction differencer_config_function;
 };
 
 // Whether the protobuf must be initialized.
-const bool kMustBeInitialized = true;
-const bool kMayBeUninitialized = false;
+inline constexpr bool kMustBeInitialized = true;
+inline constexpr bool kMayBeUninitialized = false;
 
 // Parses the TextFormat representation of a protobuf, allowing required fields
 // to be missing.  Returns true iff successful.
-bool ParsePartialFromAscii(const std::string& pb_ascii,
+bool ParsePartialFromAscii(std::string_view pb_ascii,
                            google::protobuf::Message* proto,
                            std::string* error_text);
 
@@ -303,7 +300,7 @@ bool ParsePartialFromAscii(const std::string& pb_ascii,
 // representation of it.  Required fields can be missing, in which case the
 // returned protobuf will not be fully initialized.
 template <class Proto>
-Proto MakePartialProtoFromAscii(const std::string& str) {
+Proto MakePartialProtoFromAscii(std::string_view str) {
   Proto proto;
   std::string error_text;
   GTEST_CHECK_(ParsePartialFromAscii(str, &proto, &error_text))
@@ -329,7 +326,7 @@ bool ProtoCompare(const ProtoComparison& comp,
 // tests will be run.
 template <typename Proto>
 inline bool ProtoCompare(const ProtoComparison& comp, const Proto& actual,
-                         const std::string& expected) {
+                         std::string_view expected) {
   return ProtoCompare(comp, actual, MakePartialProtoFromAscii<Proto>(expected));
 }
 
@@ -352,22 +349,23 @@ class ProtoMatcherBase {
   ProtoMatcherBase(
       bool must_be_initialized,     // Must the argument be fully initialized?
       const ProtoComparison& comp)  // How to compare the two protobufs.
-      : must_be_initialized_(must_be_initialized), comp_(new auto(comp)) {}
+      : must_be_initialized_(must_be_initialized),
+        comp_(std::make_unique<ProtoComparison>(comp)) {}
 
   ProtoMatcherBase(const ProtoMatcherBase& other)
       : must_be_initialized_(other.must_be_initialized_),
-        comp_(new auto(*other.comp_)) {}
+        comp_(std::make_unique<ProtoComparison>(*other.comp_)) {}
 
   ProtoMatcherBase(ProtoMatcherBase&& other) = default;
 
-  virtual ~ProtoMatcherBase() {}
+  virtual ~ProtoMatcherBase() = default;
 
   // Prints the expected protocol buffer.
   virtual void PrintExpectedTo(::std::ostream* os) const = 0;
 
   // Returns the expected value as a protobuf object; if the object
   // cannot be created (e.g. in ProtoStringMatcher), explains why to
-  // 'listener' and returns NULL.  The caller must call
+  // 'listener' and returns nullptr.  The caller must call
   // DeleteExpectedProto() on the returned value later.
   virtual const google::protobuf::Message* CreateExpectedProto(
       const google::protobuf::Message& arg,  // For determining the type of the
@@ -406,7 +404,7 @@ class ProtoMatcherBase {
   }
 
   void SetDifferencerConfigFunction(DifferencerConfigFunction func) {
-    comp_->differencer_config_function = func;
+    comp_->differencer_config_function = std::move(func);
   }
 
   // Sets the margin of error for approximate floating point comparison.
@@ -436,7 +434,7 @@ class ProtoMatcherBase {
 
   bool MatchAndExplain(const google::protobuf::Message* arg,
                        ::testing::MatchResultListener* listener) const {
-    return (arg != NULL) && MatchAndExplain(*arg, true, listener);
+    return (arg != nullptr) && MatchAndExplain(*arg, true, listener);
   }
 
   // Describes the expected relation between the actual protobuf and
@@ -449,8 +447,10 @@ class ProtoMatcherBase {
     if (!comp_->ignore_fields.empty()) {
       *os << "(ignoring fields: ";
       const char* sep = "";
-      for (size_t i = 0; i < comp_->ignore_fields.size(); ++i, sep = ", ")
-        *os << sep << comp_->ignore_fields[i];
+      for (const std::string& field : comp_->ignore_fields) {
+        *os << sep << field;
+        sep = ", ";
+      }
       *os << ") ";
     }
     if (comp_->float_comp == kProtoApproximate) {
@@ -458,7 +458,7 @@ class ProtoMatcherBase {
       if (comp_->has_custom_margin || comp_->has_custom_fraction) {
         *os << "(";
         if (comp_->has_custom_margin) {
-          std::stringstream ss;
+          std::ostringstream ss;
           ss << std::setprecision(std::numeric_limits<double>::digits10 + 2)
              << comp_->float_margin;
           *os << "absolute error of float or double fields <= " << ss.str();
@@ -467,7 +467,7 @@ class ProtoMatcherBase {
           *os << " or ";
         }
         if (comp_->has_custom_fraction) {
-          std::stringstream ss;
+          std::ostringstream ss;
           ss << std::setprecision(std::numeric_limits<double>::digits10 + 2)
              << comp_->float_fraction;
           *os << "relative error of float or double fields <= " << ss.str();
@@ -512,9 +512,9 @@ class ProtoMatcherBase {
 };
 
 // Returns a copy of the given proto2 message.
-inline google::protobuf::Message* CloneProto2(
+inline std::unique_ptr<google::protobuf::Message> CloneProto2(
     const google::protobuf::Message& src) {
-  google::protobuf::Message* clone = src.New();
+  std::unique_ptr<google::protobuf::Message> clone(src.New());
   clone->CopyFrom(src);
   return clone;
 }
@@ -537,19 +537,19 @@ class ProtoMatcher : public ProtoMatcherBase {
     }
   }
 
-  virtual void PrintExpectedTo(::std::ostream* os) const {
+  void PrintExpectedTo(::std::ostream* os) const override {
     *os << expected_->GetDescriptor()->full_name() << " ";
     ::testing::internal::UniversalPrint(*expected_, os);
   }
 
-  virtual const google::protobuf::Message* CreateExpectedProto(
+  const google::protobuf::Message* CreateExpectedProto(
       const google::protobuf::Message& /* arg */,
-      ::testing::MatchResultListener* /* listener */) const {
+      ::testing::MatchResultListener* /* listener */) const override {
     return expected_.get();
   }
 
-  virtual void DeleteExpectedProto(
-      const google::protobuf::Message* /* expected */) const {}
+  void DeleteExpectedProto(
+      const google::protobuf::Message* /* expected */) const override {}
 
   const std::shared_ptr<const google::protobuf::Message>& expected() const {
     return expected_;
@@ -564,19 +564,19 @@ class ProtoMatcher : public ProtoMatcherBase {
 class ProtoStringMatcher : public ProtoMatcherBase {
  public:
   ProtoStringMatcher(
-      const std::string&
-          expected,              // The text representing the expected protobuf.
-      bool must_be_initialized,  // Must the argument be fully initialized?
-      const ProtoComparison comp)  // How to compare the two protobufs.
+      std::string_view expected,  // The text representing the expected
+                                  // protobuf.
+      bool must_be_initialized,   // Must the argument be fully initialized?
+      const ProtoComparison& comp)  // How to compare the two protobufs.
       : ProtoMatcherBase(must_be_initialized, comp), expected_(expected) {}
 
   // Parses the expected string as a protobuf of the same type as arg,
-  // and returns the parsed protobuf (or NULL when the parse fails).
+  // and returns the parsed protobuf (or nullptr when the parse fails).
   // The caller must call DeleteExpectedProto() on the return value
   // later.
-  virtual const google::protobuf::Message* CreateExpectedProto(
+  const google::protobuf::Message* CreateExpectedProto(
       const google::protobuf::Message& arg,
-      ::testing::MatchResultListener* listener) const {
+      ::testing::MatchResultListener* listener) const override {
     google::protobuf::Message* expected_proto = arg.New();
     // We don't insist that the expected string parses as an
     // *initialized* protobuf.  Otherwise EqualsProto("...") may
@@ -598,16 +598,16 @@ class ProtoStringMatcher : public ProtoMatcherBase {
                   << ":\n"
                   << error_text;
       }
-      return NULL;
+      return nullptr;
     }
   }
 
-  virtual void DeleteExpectedProto(
-      const google::protobuf::Message* expected) const {
+  void DeleteExpectedProto(
+      const google::protobuf::Message* expected) const override {
     delete expected;
   }
 
-  virtual void PrintExpectedTo(::std::ostream* os) const {
+  void PrintExpectedTo(::std::ostream* os) const override {
     *os << "<" << expected_ << ">";
   }
 
@@ -615,22 +615,22 @@ class ProtoStringMatcher : public ProtoMatcherBase {
   const std::string expected_;
 };
 
-typedef ::testing::PolymorphicMatcher<ProtoMatcher> PolymorphicProtoMatcher;
+using PolymorphicProtoMatcher = ::testing::PolymorphicMatcher<ProtoMatcher>;
 
 // Common code for implementing WhenDeserialized(proto_matcher) and
 // WhenDeserializedAs<PB>(proto_matcher).
 template <class Proto>
 class WhenDeserializedMatcherBase {
  public:
-  typedef ::testing::Matcher<const Proto&> InnerMatcher;
+  using InnerMatcher = ::testing::Matcher<const Proto&>;
 
   explicit WhenDeserializedMatcherBase(const InnerMatcher& proto_matcher)
       : proto_matcher_(proto_matcher) {}
 
-  virtual ~WhenDeserializedMatcherBase() {}
+  virtual ~WhenDeserializedMatcherBase() = default;
 
   // Creates an empty protobuf with the expected type.
-  virtual Proto* MakeEmptyProto() const = 0;
+  virtual std::unique_ptr<Proto> MakeEmptyProto() const = 0;
 
   // Type name of the expected protobuf.
   virtual std::string ExpectedTypeName() const = 0;
@@ -641,9 +641,10 @@ class WhenDeserializedMatcherBase {
 
   // Deserializes the string as a protobuf of the same type as the expected
   // protobuf.
-  Proto* Deserialize(google::protobuf::io::ZeroCopyInputStream* input) const {
-    Proto* proto = MakeEmptyProto();
-    // ParsePartialFromString() parses a serialized representation of a
+  std::unique_ptr<Proto> Deserialize(
+      google::protobuf::io::ZeroCopyInputStream* input) const {
+    std::unique_ptr<Proto> proto = MakeEmptyProto();
+    // ParsePartialFromZeroCopyStream() parses a serialized representation of a
     // protobuf, allowing required fields to be missing.  This means
     // that we don't insist on the parsed protobuf being fully
     // initialized.  This allows the user to choose whether it should
@@ -651,10 +652,8 @@ class WhenDeserializedMatcherBase {
     // example.
     if (proto->ParsePartialFromZeroCopyStream(input)) {
       return proto;
-    } else {
-      delete proto;
-      return NULL;
     }
+    return nullptr;
   }
 
   void DescribeTo(::std::ostream* os) const {
@@ -671,15 +670,15 @@ class WhenDeserializedMatcherBase {
                        ::testing::MatchResultListener* listener) const {
     // Deserializes the string arg as a protobuf of the same type as the
     // expected protobuf.
-    ::std::unique_ptr<const Proto> deserialized_arg(Deserialize(arg));
+    std::unique_ptr<const Proto> deserialized_arg = Deserialize(arg);
     if (!listener->IsInterested()) {
       // No need to explain the match result.
-      return (deserialized_arg != NULL) &&
+      return (deserialized_arg != nullptr) &&
              proto_matcher_.Matches(*deserialized_arg);
     }
 
     ::std::ostream* const os = listener->stream();
-    if (deserialized_arg == NULL) {
+    if (deserialized_arg == nullptr) {
       *os << "which cannot be deserialized as a " << ExpectedTypeName();
       return false;
     }
@@ -691,7 +690,7 @@ class WhenDeserializedMatcherBase {
     const bool match =
         proto_matcher_.MatchAndExplain(*deserialized_arg, &inner_listener);
     const std::string explain = inner_listener.str();
-    if (explain != "") {
+    if (!explain.empty()) {
       *os << ",\n" << explain;
     }
 
@@ -712,7 +711,7 @@ class WhenDeserializedMatcherBase {
 
   bool MatchAndExplain(const char* str,
                        ::testing::MatchResultListener* listener) const {
-    google::protobuf::io::ArrayInputStream input(str, strlen(str));
+    google::protobuf::io::ArrayInputStream input(str, std::strlen(str));
     return MatchAndExplain(&input, listener);
   }
 
@@ -728,15 +727,15 @@ class WhenDeserializedMatcher
       : WhenDeserializedMatcherBase<google::protobuf::Message>(proto_matcher),
         expected_proto_(proto_matcher.impl().expected()) {}
 
-  virtual google::protobuf::Message* MakeEmptyProto() const {
-    return expected_proto_->New();
+  std::unique_ptr<google::protobuf::Message> MakeEmptyProto() const override {
+    return std::unique_ptr<google::protobuf::Message>(expected_proto_->New());
   }
 
-  virtual std::string ExpectedTypeName() const {
+  std::string ExpectedTypeName() const override {
     return std::string(expected_proto_->GetDescriptor()->full_name());
   }
 
-  virtual std::string TypeArgName() const { return "protobuf"; }
+  std::string TypeArgName() const override { return "protobuf"; }
 
  private:
   // The expected protobuf specified in the inner matcher
@@ -750,18 +749,20 @@ class WhenDeserializedMatcher
 template <class Proto>
 class WhenDeserializedAsMatcher : public WhenDeserializedMatcherBase<Proto> {
  public:
-  typedef ::testing::Matcher<const Proto&> InnerMatcher;
+  using InnerMatcher = ::testing::Matcher<const Proto&>;
 
   explicit WhenDeserializedAsMatcher(const InnerMatcher& inner_matcher)
       : WhenDeserializedMatcherBase<Proto>(inner_matcher) {}
 
-  virtual Proto* MakeEmptyProto() const { return new Proto; }
-
-  virtual std::string ExpectedTypeName() const {
-    return std::string(Proto().GetDescriptor()->full_name());
+  std::unique_ptr<Proto> MakeEmptyProto() const override {
+    return std::make_unique<Proto>();
   }
 
-  virtual std::string TypeArgName() const { return ExpectedTypeName(); }
+  std::string ExpectedTypeName() const override {
+    return std::string(Proto::descriptor()->full_name());
+  }
+
+  std::string TypeArgName() const override { return ExpectedTypeName(); }
 };
 
 // Implements the IsInitializedProto matcher, which is used to verify that a
@@ -792,10 +793,10 @@ class IsInitializedProtoMatcher {
   // is a pointer to a non-const value.
   template <typename T>
   bool MatchAndExplain(T* arg, ::testing::MatchResultListener* listener) const {
-    if (listener->IsInterested() && arg != NULL) {
+    if (listener->IsInterested() && arg != nullptr) {
       *listener << PrintProtoPointee(arg);
     }
-    if (arg == NULL) {
+    if (arg == nullptr) {
       *listener << "which is null";
       return false;
     } else if (!arg->IsInitialized()) {
@@ -812,19 +813,19 @@ class IsInitializedProtoMatcher {
 class TupleProtoMatcher {
  public:
   explicit TupleProtoMatcher(const ProtoComparison& comp)
-      : comp_(new auto(comp)) {}
+      : comp_(std::make_unique<ProtoComparison>(comp)) {}
 
   TupleProtoMatcher(const TupleProtoMatcher& other)
-      : comp_(new auto(*other.comp_)) {}
+      : comp_(std::make_unique<ProtoComparison>(*other.comp_)) {}
   TupleProtoMatcher(TupleProtoMatcher&& other) = default;
 
   template <typename T1, typename T2>
-  operator ::testing::Matcher< ::testing::tuple<T1, T2> >() const {
-    return MakeMatcher(new Impl< ::testing::tuple<T1, T2> >(*comp_));
+  operator ::testing::Matcher<std::tuple<T1, T2>>() const {
+    return MakeMatcher(new Impl<std::tuple<T1, T2>>(*comp_));
   }
   template <typename T1, typename T2>
-  operator ::testing::Matcher<const ::testing::tuple<T1, T2>&>() const {
-    return MakeMatcher(new Impl<const ::testing::tuple<T1, T2>&>(*comp_));
+  operator ::testing::Matcher<const std::tuple<T1, T2>&>() const {
+    return MakeMatcher(new Impl<const std::tuple<T1, T2>&>(*comp_));
   }
 
   // Allows matcher transformers, e.g., Approximately(), Partially(), etc. to
@@ -858,7 +859,7 @@ class TupleProtoMatcher {
   }
 
   void SetDifferencerConfigFunction(DifferencerConfigFunction func) {
-    comp_->differencer_config_function = func;
+    comp_->differencer_config_function = std::move(func);
   }
 
   // Sets the margin of error for approximate floating point comparison.
@@ -872,8 +873,8 @@ class TupleProtoMatcher {
   // Sets the relative fraction of error for approximate floating point
   // comparison.
   void SetFraction(double fraction) {
-    GTEST_CHECK_(0.0 <= fraction && fraction <= 1.0)
-        << "Fraction for Relatively must be >= 0.0 and < 1.0";
+    GTEST_CHECK_(0.0 <= fraction && fraction < 1.0)
+        << "Fraction for Approximately must be >= 0.0 and < 1.0";
     comp_->has_custom_fraction = true;
     comp_->float_fraction = fraction;
   }
@@ -886,15 +887,15 @@ class TupleProtoMatcher {
   class Impl : public ::testing::MatcherInterface<Tuple> {
    public:
     explicit Impl(const ProtoComparison& comp) : comp_(comp) {}
-    virtual bool MatchAndExplain(
-        Tuple args, ::testing::MatchResultListener* /* listener */) const {
-      using ::testing::get;
-      return ProtoCompare(comp_, get<0>(args), get<1>(args));
+    bool MatchAndExplain(
+        Tuple args,
+        ::testing::MatchResultListener* /* listener */) const override {
+      return ProtoCompare(comp_, std::get<0>(args), std::get<1>(args));
     }
-    virtual void DescribeTo(::std::ostream* os) const {
+    void DescribeTo(::std::ostream* os) const override {
       *os << (comp_.field_comp == kProtoEqual ? "are equal" : "are equivalent");
     }
-    virtual void DescribeNegationTo(::std::ostream* os) const {
+    void DescribeNegationTo(::std::ostream* os) const override {
       *os << (comp_.field_comp == kProtoEqual ? "are not equal"
                                               : "are not equivalent");
     }
@@ -934,14 +935,14 @@ inline internal::PolymorphicProtoMatcher EqualsProto(
       internal::ProtoMatcher(x, internal::kMayBeUninitialized, comp));
 }
 inline ::testing::PolymorphicMatcher<internal::ProtoStringMatcher> EqualsProto(
-    const std::string& x) {
+    std::string_view x) {
   internal::ProtoComparison comp;
   comp.field_comp = internal::kProtoEqual;
   return ::testing::MakePolymorphicMatcher(
       internal::ProtoStringMatcher(x, internal::kMayBeUninitialized, comp));
 }
 template <class Proto>
-inline internal::PolymorphicProtoMatcher EqualsProto(const std::string& str) {
+inline internal::PolymorphicProtoMatcher EqualsProto(std::string_view str) {
   return EqualsProto(internal::MakePartialProtoFromAscii<Proto>(str));
 }
 
@@ -955,14 +956,14 @@ inline internal::PolymorphicProtoMatcher EquivToProto(
       internal::ProtoMatcher(x, internal::kMayBeUninitialized, comp));
 }
 inline ::testing::PolymorphicMatcher<internal::ProtoStringMatcher> EquivToProto(
-    const std::string& x) {
+    std::string_view x) {
   internal::ProtoComparison comp;
   comp.field_comp = internal::kProtoEquiv;
   return ::testing::MakePolymorphicMatcher(
       internal::ProtoStringMatcher(x, internal::kMayBeUninitialized, comp));
 }
 template <class Proto>
-inline internal::PolymorphicProtoMatcher EquivToProto(const std::string& str) {
+inline internal::PolymorphicProtoMatcher EquivToProto(std::string_view str) {
   return EquivToProto(internal::MakePartialProtoFromAscii<Proto>(str));
 }
 
@@ -985,7 +986,7 @@ inline internal::PolymorphicProtoMatcher EqualsInitializedProto(
       internal::ProtoMatcher(x, internal::kMustBeInitialized, comp));
 }
 inline ::testing::PolymorphicMatcher<internal::ProtoStringMatcher>
-EqualsInitializedProto(const std::string& x) {
+EqualsInitializedProto(std::string_view x) {
   internal::ProtoComparison comp;
   comp.field_comp = internal::kProtoEqual;
   return ::testing::MakePolymorphicMatcher(
@@ -993,7 +994,7 @@ EqualsInitializedProto(const std::string& x) {
 }
 template <class Proto>
 inline internal::PolymorphicProtoMatcher EqualsInitializedProto(
-    const std::string& str) {
+    std::string_view str) {
   return EqualsInitializedProto(
       internal::MakePartialProtoFromAscii<Proto>(str));
 }
@@ -1009,7 +1010,7 @@ inline internal::PolymorphicProtoMatcher EquivToInitializedProto(
       internal::ProtoMatcher(x, internal::kMustBeInitialized, comp));
 }
 inline ::testing::PolymorphicMatcher<internal::ProtoStringMatcher>
-EquivToInitializedProto(const std::string& x) {
+EquivToInitializedProto(std::string_view x) {
   internal::ProtoComparison comp;
   comp.field_comp = internal::kProtoEquiv;
   return ::testing::MakePolymorphicMatcher(
@@ -1017,7 +1018,7 @@ EquivToInitializedProto(const std::string& x) {
 }
 template <class Proto>
 inline internal::PolymorphicProtoMatcher EquivToInitializedProto(
-    const std::string& str) {
+    std::string_view str) {
   return EquivToInitializedProto(
       internal::MakePartialProtoFromAscii<Proto>(str));
 }
@@ -1146,8 +1147,7 @@ WhenDeserialized(const internal::PolymorphicProtoMatcher& proto_matcher) {
 // that can be deserialized as a protobuf of type Proto that matches
 // m, which can be any valid protobuf matcher.
 template <class Proto, class InnerMatcher>
-inline ::testing::PolymorphicMatcher<
-    internal::WhenDeserializedAsMatcher<Proto> >
+inline ::testing::PolymorphicMatcher<internal::WhenDeserializedAsMatcher<Proto>>
 WhenDeserializedAs(const InnerMatcher& inner_matcher) {
   return ::testing::MakePolymorphicMatcher(
       internal::WhenDeserializedAsMatcher<Proto>(
@@ -1181,7 +1181,7 @@ inline InnerProtoMatcher WithDifferencerConfig(
     DifferencerConfigFunction differencer_config_function,
     InnerProtoMatcher inner_proto_matcher) {
   inner_proto_matcher.mutable_impl().SetDifferencerConfigFunction(
-      differencer_config_function);
+      std::move(differencer_config_function));
   return inner_proto_matcher;
 }
 

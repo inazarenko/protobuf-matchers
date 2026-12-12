@@ -26,6 +26,11 @@
 #include <algorithm>
 #include <memory>
 #include <regex>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "gmock/gmock-matchers.h"
 #include "gmock/gmock-more-matchers.h"
@@ -45,26 +50,27 @@ class StringErrorCollector : public google::protobuf::io::ErrorCollector {
   explicit StringErrorCollector(std::string* error_text)
       : error_text_(error_text) {}
 
+  StringErrorCollector(const StringErrorCollector&) = delete;
+  StringErrorCollector& operator=(const StringErrorCollector&) = delete;
+
   void RecordError(int line, int column, std::string_view message) override {
     std::ostringstream stream;
-    stream << line << '(' << column << "): " << message << std::endl;
+    stream << line << '(' << column << "): " << message << '\n';
     *error_text_ += stream.str();
   }
 
   void RecordWarning(int line, int column,
                      std::string_view message) override {
     std::ostringstream stream;
-    stream << line << '(' << column << "): " << message << std::endl;
+    stream << line << '(' << column << "): " << message << '\n';
     *error_text_ += stream.str();
   }
 
  private:
   std::string* error_text_;
-  StringErrorCollector(const StringErrorCollector&) = delete;
-  StringErrorCollector& operator=(const StringErrorCollector&) = delete;
 };
 
-bool ParsePartialFromAscii(const std::string& pb_ascii,
+bool ParsePartialFromAscii(std::string_view pb_ascii,
                            google::protobuf::Message* proto,
                            std::string* error_text) {
   google::protobuf::TextFormat::Parser parser;
@@ -83,7 +89,7 @@ bool ProtoComparable(const google::protobuf::Message& p,
 template <typename Container>
 std::string JoinStringPieces(const Container& strings,
                              std::string_view separator) {
-  std::stringstream stream;
+  std::ostringstream stream;
   std::string_view sep = "";
   for (const std::string_view str : strings) {
     stream << sep << str;
@@ -126,10 +132,8 @@ void SetIgnoredFieldsOrDie(
   if (!ignore_fields.empty()) {
     std::vector<const google::protobuf::FieldDescriptor*> ignore_descriptors =
         GetFieldDescriptors(&root_descriptor, ignore_fields);
-    for (std::vector<const google::protobuf::FieldDescriptor*>::iterator it =
-             ignore_descriptors.begin();
-         it != ignore_descriptors.end(); ++it) {
-      differencer->IgnoreField(*it);
+    for (const google::protobuf::FieldDescriptor* field : ignore_descriptors) {
+      differencer->IgnoreField(field);
     }
   }
 }
@@ -143,8 +147,8 @@ class IgnoreFieldPathCriteria
           field_path)
       : ignored_field_path_(std::move(field_path)) {}
 
-  bool IsIgnored(const google::protobuf::Message& message1,
-                 const google::protobuf::Message& message2,
+  bool IsIgnored(const google::protobuf::Message& /* message1 */,
+                 const google::protobuf::Message& /* message2 */,
                  const google::protobuf::FieldDescriptor* field,
                  const std::vector<
                      google::protobuf::util::MessageDifferencer::SpecificField>&
@@ -193,9 +197,9 @@ ParseFieldPathOrDie(const std::string& relative_field_path,
 
   // Regular parsers. Consume() does not handle optional captures so we split it
   // in two regexps.
-  const std::regex field_regex(R"(([^.()[\]]+))");
-  const std::regex field_subscript_regex(R"(([^.()[\]]+)\[(\d+)\])");
-  const std::regex extension_regex(R"(\(([^)]+)\))");
+  static const std::regex field_regex(R"(([^.()[\]]+))");
+  static const std::regex field_subscript_regex(R"(([^.()[\]]+)\[(\d+)\])");
+  static const std::regex extension_regex(R"(\(([^)]+)\))");
 
   const auto begin = std::begin(relative_field_path);
   auto it = begin;
@@ -337,7 +341,7 @@ std::string DescribeTypes(const google::protobuf::Message& expected,
 
 // Prints the protocol buffer pointed to by proto.
 std::string PrintProtoPointee(const google::protobuf::Message* proto) {
-  if (proto == NULL) return "";
+  if (proto == nullptr) return "";
 
   return "which points to " + ::testing::PrintToString(*proto);
 }
@@ -360,8 +364,8 @@ std::string DescribeDiff(const internal::ProtoComparison& comp,
   differencer.Compare(expected, actual);
 
   // Removes the trailing '\n' in the diff to make the output look nicer.
-  if (diff.length() > 0 && *(diff.end() - 1) == '\n') {
-    diff.erase(diff.end() - 1);
+  if (!diff.empty() && diff.back() == '\n') {
+    diff.pop_back();
   }
 
   return "with the difference:\n" + diff;
@@ -379,7 +383,7 @@ bool ProtoMatcherBase::MatchAndExplain(
 
   const google::protobuf::Message* const expected =
       CreateExpectedProto(arg, listener);
-  if (expected == NULL) return false;
+  if (expected == nullptr) return false;
 
   // Protobufs of different types cannot be compared.
   const bool comparable = ProtoComparable(arg, *expected);

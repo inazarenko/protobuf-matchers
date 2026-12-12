@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.9)
+cmake_minimum_required(VERSION 3.16)
 project(protobuf-matchers)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -8,10 +8,10 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_BINARY_DIR})
 list(APPEND CMAKE_PREFIX_PATH ${CMAKE_BINARY_DIR})
 
 set(PROTOBUF_MATCHERS_PROTOBUF_DEFAULT_FETCH_TAG
-  "v34.1"
+  "v37.0"
 )
 set(PROTOBUF_MATCHERS_GTEST_DEFAULT_FETCH_TAG
-  "v1.17.0"
+  "v1.18.0"
 )
 
 # -----------------------------------------------------------------------------

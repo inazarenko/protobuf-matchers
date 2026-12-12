@@ -12,8 +12,8 @@ jobs:
   bazel:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: bazel-contrib/setup-bazel@0.19.0
+      - uses: actions/checkout@v7
+      - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
       - name: Run the tests
@@ -22,7 +22,7 @@ jobs:
   cmake:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up CMake
         run: |
           cmake -S . -B build -G Ninja

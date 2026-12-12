@@ -15,8 +15,13 @@
  */
 #include "protobuf-matchers/protocol-buffer-matchers.h"
 
-#include <iostream>
-#include <type_traits>
+#include <cstdint>
+#include <limits>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <vector>
 
 #include "gmock/gmock.h"
 #include "google/protobuf/util/message_differencer.h"
@@ -84,7 +89,7 @@ TEST(Matchers, Approximately) {
 
 TEST(Matchers, TreatingNaNsAsEqual) {
   TestMessage m;
-  m.set_weight(0.0 / 0.0);
+  m.set_weight(std::numeric_limits<double>::quiet_NaN());
 
   EXPECT_THAT(m, TreatingNaNsAsEqual(EqualsProto("weight: nan")));
   EXPECT_THAT(GetExplanation(EqualsProto("weight: nan"), m),
@@ -201,7 +206,7 @@ TEST(Matchers, WithDifferencerConfig) {
 
   EXPECT_THAT(
       c, WithDifferencerConfig(
-             [](::google::protobuf::util::DefaultFieldComparator* comparator,
+             [](::google::protobuf::util::DefaultFieldComparator* /*comparator*/,
                 ::google::protobuf::util::MessageDifferencer* differ) {
                differ->TreatAsMap(Container::descriptor()->FindFieldByNumber(
                                       Container::kPluralFieldNumber),
@@ -243,7 +248,7 @@ class ModuloComparator : public ::google::protobuf::util::FieldComparator {
 template <typename InnerMatcher>
 InnerMatcher Modulo10(InnerMatcher m) {
   return WithDifferencerConfig(
-      [](::google::protobuf::util::DefaultFieldComparator* unused,
+      [](::google::protobuf::util::DefaultFieldComparator* /*unused*/,
          ::google::protobuf::util::MessageDifferencer* differ) {
         differ->set_field_comparator(ModuloComparator::instance());
       },
@@ -261,6 +266,31 @@ TEST(Matchers, WithCustomFieldComparator) {
   std::string expl = GetExplanation(
       Modulo10(EqualsProto("x:56 plural {id:11} plural {id:22}")), c);
   EXPECT_THAT(expl, HasSubstr("modified: x: 56 -> 45"));
+}
+
+TEST(Matchers, StringView) {
+  TestMessage m;
+  m.set_id(42);
+  m.set_name("foo");
+
+  constexpr std::string_view text = "id: 42 name: 'foo'";
+  EXPECT_THAT(m, EqualsProto(text));
+  EXPECT_THAT(m, EqualsProto<TestMessage>(text));
+}
+
+TEST(Matchers, TupleEqualsAndEquivToProto) {
+  TestMessage m1;
+  m1.set_id(42);
+  m1.set_name("foo");
+
+  TestMessage m2 = m1;
+  EXPECT_THAT(std::tie(m1, m2), EqualsProto());
+  EXPECT_THAT(std::tie(m1, m2), EquivToProto());
+
+  m2.set_weight(1.0);
+  m1.set_weight(0.999);
+  EXPECT_THAT(std::tie(m1, m2), Not(EqualsProto()));
+  EXPECT_THAT(std::tie(m1, m2), Approximately(EqualsProto(), 0.01));
 }
 
 }  // namespace
