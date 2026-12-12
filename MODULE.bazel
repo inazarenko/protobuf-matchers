@@ -22,3 +22,7 @@ module(
 bazel_dep(name = "googletest", version = "1.18.0.bcr.1")
 bazel_dep(name = "protobuf", version = "37.0")
 bazel_dep(name = "rules_cc", version = "0.2.30")
+
+# Temorary: not directly used, but the minimum version requested by
+# protobuf doesn't compile with gcc15.
+bazel_dep(name = "abseil-cpp", version = "20260817.0")
